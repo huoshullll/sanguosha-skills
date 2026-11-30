@@ -210,6 +210,7 @@ mark{background:#ffe9a8; color:inherit; padding:0 1px; border-radius:2px}
 <section class="filters" id="filters"><div class="fbar" id="fbar"><span id="fsum">全部条目</span><span class="fright"><button class="frst" id="freset">重置</button><span class="ftg" id="ftg">筛选 ▾</span></span></div><div class="fbody">
   <div class="frow"><label>扩展包</label><div class="chips" id="f-pkg"></div></div>
   <div class="frow"><label>势力</label><div class="chips" id="f-kd"></div></div>
+  <div class="frow"><label>性别</label><div class="chips" id="f-gen"></div></div>
   <div class="frow"><label>体力</label><div class="chips" id="f-hp"></div></div><div class="frow"><label>已损失</label><div class="chips" id="f-ls"></div></div><div class="frow"><label>护甲</label><div class="chips" id="f-ar"></div></div><div class="frow"><label>技能标签</label><div class="chips" id="f-tag"></div></div>
 </div></section>
 
@@ -233,7 +234,7 @@ const DATA = {"generals":[{"p":"标风","sp":"标风·标准","n":"曹操","t":"
 const G = DATA.generals, PKGS = DATA.packages, KDS = DATA.kingdoms, TAGS = DATA.tags;
 const PAGE = 40;
 
-const state = {q:'', view:'general', pkg:new Set(), kd:new Set(), tag:new Set(), hp:new Set(), ls:new Set(), ar:new Set()};
+const state = {q:'', view:'general', pkg:new Set(), kd:new Set(), gen:new Set(), tag:new Set(), hp:new Set(), ls:new Set(), ar:new Set()};
 let list = [], cursor = 0, timer = null;
 
 const $ = s => document.querySelector(s);
@@ -296,6 +297,12 @@ function pkgHit(g){
 const HP_CHIPS = [1,2,3,4,5,6,7,8,'9+'];
 const LS_CHIPS = [0,1,2,3,4,'5+'];
 const AR_CHIPS = [0,1,'2+'];
+const GEN_CHIPS = [['男','男'],['女','女'],['双性','双性'],['','未标注']];
+function genCount(v){
+  let n = 0;
+  G.forEach(g => { if((g.g || '') === v) n++; });
+  return n;
+}
 function hpLabel(v, kind){
   if(kind === 'ar') return v === 0 ? '0' : String(v);
   return String(v);
@@ -328,6 +335,7 @@ function baseGenOK(g){
   if(!hpRowsHit(g)) return false;
   if(!pkgHit(g)) return false;
   if(state.kd.size && !state.kd.has(g.k)) return false;
+  if(state.gen.size && !state.gen.has(g.g || '')) return false;
   if(state.tag.size){
     const all = g.s.concat(g.r);
     if(!all.some(k => k[2].some(t => state.tag.has(t)))) return false;
@@ -338,6 +346,7 @@ function baseSkillOK(g, k){
   if(!hpRowsHit(g)) return false;
   if(!pkgHit(g)) return false;
   if(state.kd.size && !state.kd.has(g.k)) return false;
+  if(state.gen.size && !state.gen.has(g.g || '')) return false;
   if(state.tag.size && !(k[2].some(t => state.tag.has(t)))) return false;
   return true;
 }
@@ -483,6 +492,16 @@ function buildChips(){
     b.innerHTML = '<span class="kd kd-' + kdClass(k.n) + '">' + esc(k.n) + '</span>' + k.c;
     b.onclick = () => { toggle(state.kd, k.n); buildChips(); counts(); apply(); };
     kb.appendChild(b);
+  });
+  const gb = $('#f-gen'); gb.innerHTML = '';
+  GEN_CHIPS.forEach(function(cfg){
+    const val = cfg[0], label = cfg[1];
+    const b = document.createElement('button');
+    b.className = 'chip' + (state.gen.has(val) ? ' on' : '');
+    b.title = '武将性别';
+    b.innerHTML = esc(label) + '<span class="n">' + genCount(val) + '</span>';
+    b.onclick = () => { toggle(state.gen, val); buildChips(); counts(); apply(); };
+    gb.appendChild(b);
   });
   [['#f-hp','hp',HP_CHIPS],['#f-ls','ls',LS_CHIPS],['#f-ar','ar',AR_CHIPS]].forEach(function(cfg){
     const box = $(cfg[0]); box.innerHTML = '';
@@ -747,6 +766,7 @@ function apply(){
   if(state.ls.size) partsHit.push('已损失 ' + [...state.ls].join('/'));
   if(state.ar.size) partsHit.push('护甲 ' + [...state.ar].join('/'));
   if(state.kd.size) partsHit.push([...state.kd].join('+'));
+  if(state.gen.size) partsHit.push('性别 ' + [...state.gen].map(v => v || '未标注').join('/'));
   if(state.tag.size) partsHit.push([...state.tag].join('+'));
   const subsAll = [];
   qSeq().forEach(function(grp){ grp.forEach(function(t){ if(t.sub && subsAll.indexOf(t.sub) === -1) subsAll.push(t.sub); }); });
@@ -762,7 +782,7 @@ function apply(){
   }
   const fsel = document.querySelector('#fsum');
   if(fsel){
-    const nSel = state.pkg.size + state.kd.size + state.tag.size + state.hp.size + state.ls.size + state.ar.size + (ts.length ? 1 : 0);
+    const nSel = state.pkg.size + state.kd.size + state.gen.size + state.tag.size + state.hp.size + state.ls.size + state.ar.size + (ts.length ? 1 : 0);
     fsel.textContent = nSel ? '已筛选 ' + nSel + ' 项' : '全部条目';
     document.querySelector('#fbar').classList.toggle('on', !!nSel);
   }
@@ -857,6 +877,7 @@ function filterText(){
   const parts = [];
   if(state.pkg.size) parts.push('扩展包：' + [...state.pkg].join('、'));
   if(state.kd.size) parts.push('势力：' + [...state.kd].join('、'));
+  if(state.gen.size) parts.push('性别：' + [...state.gen].map(v => v || '未标注').join('、'));
   if(state.tag.size) parts.push('技能标签：' + [...state.tag].join('、'));
   const ts = tokens();
   if(ts.length) parts.push('关键词：' + ts.join(' '));
@@ -967,6 +988,7 @@ function exportName(ext){
     if(state.ls.size) parts.push('已损失' + [...state.ls].join('/'));
     if(state.ar.size) parts.push('护甲' + [...state.ar].join('/'));
     if(state.kd.size) parts.push([...state.kd].join('、'));
+    if(state.gen.size) parts.push([...state.gen].map(v => v || '未标注').join('、'));
     if(state.tag.size) parts.push([...state.tag].join('、'));
   }
   const view = state.view === 'general' ? '武将' : '技能';
@@ -984,7 +1006,7 @@ $('#q').addEventListener('input', e => {
   timer = setTimeout(() => { state.q = e.target.value; counts(); apply(); }, 140);
 });
 $('#clear').onclick = () => {
-  $('#q').value = ''; state.q = ''; state.pkg.clear(); state.kd.clear(); state.tag.clear();
+  $('#q').value = ''; state.q = ''; state.pkg.clear(); state.kd.clear(); state.gen.clear(); state.tag.clear();
   state.hp.clear(); state.ls.clear(); state.ar.clear();
   buildChips(); counts(); apply(); $('#q').focus();
 };
@@ -1026,7 +1048,7 @@ $('#export').onclick = () => {
   bar.onclick = () => { box.classList.toggle('collapsed'); sync(); };
   document.querySelector('#freset').onclick = e => {
     e.stopPropagation();
-    state.pkg.clear(); state.kd.clear(); state.tag.clear();
+    state.pkg.clear(); state.kd.clear(); state.gen.clear(); state.tag.clear();
     state.hp.clear(); state.ls.clear(); state.ar.clear();
     buildChips(); counts(); apply();
   };
